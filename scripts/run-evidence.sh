@@ -16,6 +16,17 @@
 # that exists: a log is evidence, so a rerun gets a new name.
 set -uo pipefail
 
+# This user's home folder is written as ~ in the log, also as a folder slug (-Users-name-), so a log can be committed
+# without it (2026-12-23, tested in agent-search-watch/tests/test_run_evidence.py). All else is kept as printed.
+home_short() {
+  if [ -n "${HOME:-}" ] && [ "$HOME" != "/" ] && command -v perl >/dev/null 2>&1; then
+    perl -pe 'BEGIN { $| = 1; $h = $ENV{HOME}; $h =~ s#/+$##; ($s = $h) =~ s#/#-#g }
+      s#\Q$h\E(?![A-Za-z0-9_-])#~#g; s#\Q$s\E(?![A-Za-z0-9_])#-~#g'
+  else
+    cat
+  fi
+}
+
 usage='usage: scripts/run-evidence.sh <name> --eta "<estimate (source)>" --cost "<estimate (source)>" -- <command...>'
 [ "$#" -ge 1 ] || { echo "$usage" >&2; exit 2; }
 name="$1"; shift
@@ -51,10 +62,10 @@ if [ -e "$logfile" ]; then
 fi
 
 start=$(date +%s)
-printf '[run-evidence] %s | %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | tee "$logfile"
-printf '[run-evidence] predicted eta=%s | cost=%s\n' "$eta" "$cost" | tee -a "$logfile"
-"$@" 2>&1 | tee -a "$logfile"
+printf '[run-evidence] %s | %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" | home_short | tee "$logfile"
+printf '[run-evidence] predicted eta=%s | cost=%s\n' "$eta" "$cost" | home_short | tee -a "$logfile"
+"$@" 2>&1 | home_short | tee -a "$logfile"
 status=${PIPESTATUS[0]}
 printf '[run-evidence] exit=%s elapsed=%ss (predicted eta=%s) log=%s\n' \
-  "$status" "$(( $(date +%s) - start ))" "$eta" "$logfile" | tee -a "$logfile"
+  "$status" "$(( $(date +%s) - start ))" "$eta" "$logfile" | home_short | tee -a "$logfile"
 exit "$status"
